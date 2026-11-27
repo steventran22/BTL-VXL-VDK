@@ -22,7 +22,8 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "scheduler.h"
+#include "software_timer.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -62,7 +63,23 @@ static void MX_TIM2_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+void toggle_PA5(void) {
+    HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5);
+}
 
+void toggle_PC9(void) {
+    HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_9);
+}
+
+void one_shot_test(void) {
+    HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5);
+}
+
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
+    if (htim->Instance == TIM2) {
+        SCH_Update();
+    }
+}
 /* USER CODE END 0 */
 
 /**
@@ -97,7 +114,13 @@ int main(void)
   MX_I2C1_Init();
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
+  HAL_TIM_Base_Start_IT(&htim2);
+  SCH_Init();
 
+  SCH_Add_Task(timerRun, 0, 1);        // Chay software timer moi 10 ms
+  SCH_Add_Task(toggle_PA5, 0, 50);     // Nhay moi 500 ms
+  SCH_Add_Task(toggle_PC9, 0, 100);    // Nhay moi 1000 ms
+  SCH_Add_Task(one_shot_test, 300, 0); // Chay 1 lan sau 3 giay roi tu xoa
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -107,6 +130,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+	  SCH_Dispatch_Tasks();SCH_Dispatch_Tasks();
   }
   /* USER CODE END 3 */
 }
