@@ -7,3 +7,4 @@ Release/
 *.su
 *.list
 .metadata/
+TrafficLight_BTL/tests/fsm_test.exe
