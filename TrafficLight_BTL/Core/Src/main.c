@@ -22,8 +22,10 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "fsm.h"
+#include "global.h"
+#include "lcd_i2c.h"
 #include "scheduler.h"
-#include "software_timer.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -63,16 +65,90 @@ static void MX_TIM2_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-void toggle_PA5(void) {
-    HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5);
+typedef struct {
+    GPIO_PinState stable;
+    GPIO_PinState candidate;
+    uint8_t samples;
+} DebouncedButton;
+
+static DebouncedButton mode_button;
+static DebouncedButton manual_button;
+static DebouncedButton select_button;
+static DebouncedButton increase_button;
+static DebouncedButton decrease_button;
+
+static uint8_t ButtonPressed(DebouncedButton *button, GPIO_PinState raw,
+                             GPIO_PinState pressed_level)
+{
+    if (raw != button->candidate) {
+        button->candidate = raw;
+        button->samples = 0U;
+    } else if (button->samples < 3U) {
+        button->samples++;
+        if (button->samples == 3U && button->stable != button->candidate) {
+            button->stable = button->candidate;
+            return button->stable == pressed_level ? 1U : 0U;
+        }
+    }
+    return 0U;
 }
 
-void toggle_PC9(void) {
-    HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_9);
+static void Traffic_WriteSignal(GPIO_TypeDef *red_port, uint16_t red_pin,
+                                GPIO_TypeDef *yellow_port, uint16_t yellow_pin,
+                                GPIO_TypeDef *green_port, uint16_t green_pin,
+                                TrafficSignal signal)
+{
+    if (signal == TRAFFIC_RED) {
+        HAL_GPIO_WritePin(red_port, red_pin, GPIO_PIN_SET);
+    } else if (signal == TRAFFIC_YELLOW) {
+        HAL_GPIO_WritePin(yellow_port, yellow_pin, GPIO_PIN_SET);
+    } else {
+        HAL_GPIO_WritePin(green_port, green_pin, GPIO_PIN_SET);
+    }
 }
 
-void one_shot_test(void) {
-    HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5);
+void Traffic_SetSignals(TrafficSignal route1, TrafficSignal route2)
+{
+    if (route1 < TRAFFIC_RED || route1 > TRAFFIC_GREEN ||
+        route2 < TRAFFIC_RED || route2 > TRAFFIC_GREEN ||
+        (route1 == TRAFFIC_GREEN && route2 == TRAFFIC_GREEN)) {
+        route1 = TRAFFIC_RED;
+        route2 = TRAFFIC_RED;
+    }
+
+    HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(LED_test_GPIO_Port, LED_test_Pin, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOB, D5_Pin, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOC, GPIO_PIN_9, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOB, D3_Pin | D6_Pin, GPIO_PIN_SET);
+
+    Traffic_WriteSignal(GPIOB, D3_Pin, GPIOB, D4_Pin, GPIOB, D5_Pin, route1);
+    Traffic_WriteSignal(GPIOB, D6_Pin, GPIOC, GPIO_PIN_9, LD2_GPIO_Port, LD2_Pin, route2);
+}
+
+static void ApplicationTask(void)
+{
+    if (ButtonPressed(&mode_button, HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin),
+                      GPIO_PIN_SET)) {
+        FSM_NextMode();
+    }
+    if (ButtonPressed(&manual_button, HAL_GPIO_ReadPin(D7_GPIO_Port, D7_Pin),
+                      GPIO_PIN_RESET)) {
+        FSM_ManualNextRoute();
+    }
+    if (ButtonPressed(&select_button, HAL_GPIO_ReadPin(D8_GPIO_Port, D8_Pin),
+                      GPIO_PIN_RESET)) {
+        FSM_TuningSelectNext();
+    }
+    if (ButtonPressed(&increase_button, HAL_GPIO_ReadPin(D9_GPIO_Port, D9_Pin),
+                      GPIO_PIN_RESET)) {
+        FSM_TuningAdjust(1);
+    }
+    if (ButtonPressed(&decrease_button, HAL_GPIO_ReadPin(D10_GPIO_Port, D10_Pin),
+                      GPIO_PIN_RESET)) {
+        FSM_TuningAdjust(-1);
+    }
+    FSM_Tick();
 }
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
@@ -114,13 +190,15 @@ int main(void)
   MX_I2C1_Init();
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
-  HAL_TIM_Base_Start_IT(&htim2);
   SCH_Init();
-
-  SCH_Add_Task(timerRun, 0, 1);        // Chay software timer moi 10 ms
-  SCH_Add_Task(toggle_PA5, 0, 50);     // Nhay moi 500 ms
-  SCH_Add_Task(toggle_PC9, 0, 100);    // Nhay moi 1000 ms
-  SCH_Add_Task(one_shot_test, 300, 0); // Chay 1 lan sau 3 giay roi tu xoa
+  LCD_Init(&hi2c1);
+  FSM_Init();
+  if (SCH_Add_Task(ApplicationTask, 0U, 1U) == NO_TASK_ID) {
+      Error_Handler();
+  }
+  if (HAL_TIM_Base_Start_IT(&htim2) != HAL_OK) {
+      Error_Handler();
+  }
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -130,7 +208,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-	  SCH_Dispatch_Tasks();SCH_Dispatch_Tasks();
+	  SCH_Dispatch_Tasks();
   }
   /* USER CODE END 3 */
 }
@@ -294,10 +372,12 @@ static void MX_GPIO_Init(void)
   GPIO_InitTypeDef GPIO_InitStruct = {0};
 
   /* GPIO Ports Clock Enable */
+  __HAL_RCC_AFIO_CLK_ENABLE();
   __HAL_RCC_GPIOC_CLK_ENABLE();
   __HAL_RCC_GPIOD_CLK_ENABLE();
   __HAL_RCC_GPIOA_CLK_ENABLE();
   __HAL_RCC_GPIOB_CLK_ENABLE();
+  __HAL_AFIO_REMAP_SWJ_NOJTAG();
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, GPIO_PIN_RESET);
@@ -331,7 +411,7 @@ static void MX_GPIO_Init(void)
   /*Configure GPIO pin : D9_Pin */
   GPIO_InitStruct.Pin = D9_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(D9_GPIO_Port, &GPIO_InitStruct);
 
   /*Configure GPIO pin : LED_test_Pin */
@@ -344,13 +424,13 @@ static void MX_GPIO_Init(void)
   /*Configure GPIO pins : D7_Pin D8_Pin */
   GPIO_InitStruct.Pin = D7_Pin|D8_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
   /*Configure GPIO pin : D10_Pin */
   GPIO_InitStruct.Pin = D10_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(D10_GPIO_Port, &GPIO_InitStruct);
 
   /* EXTI interrupt init*/
