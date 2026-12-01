@@ -28,7 +28,3 @@ cd TrafficLight_BTL
 gcc -std=c99 -Wall -Wextra -Werror -ICore\Inc tests\fsm_test.c Core\Src\global.c Core\Src\fsm.c Core\Src\fsm_automatic.c Core\Src\fsm_manual.c Core\Src\fsm_tuning.c Core\Src\software_timer.c -o tests\fsm_test.exe
 .\tests\fsm_test.exe
 ```
-
-## Report
-
-The requested report sections (2.1, 2.2, 2.3, 3.4, and 3.5) are in [`docs/REPORT_SECTIONS.md`](docs/REPORT_SECTIONS.md). A course template was not present in the repository, so this is source content to transfer into the required template before exporting PDF.
