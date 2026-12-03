@@ -37,11 +37,6 @@ Hệ thống đèn giao thông ngã tư 2 tuyến (STM32F103RB), chạy hoàn to
 Tick scheduler = 10 ms (TIM2, PSC=6399, ARR=99 ở 64 MHz). Các task:
 `timerRun`, `button_task`, `fsm_mode_run` (10 ms) · `lcd_task` (50 ms) · `display_task` (200 ms) · `dht20_task_trigger` (2 s) · `led_heartbeat` (1 s).
 
-## Cấu hình cần đối chiếu với phần cứng thật
-- `traffic_light.h`: `TL_CODE_*` – bảng tổ hợp tín hiệu (A,B) → màu (bước 3.2).
-- `button.h`: `BTN_ACTIVE_LEVEL` – mức logic khi nhấn (bước 3.3).
-- `lcd.h`: `LCD_I2C_ADDR` – địa chỉ LCD từ kết quả quét I2C (bước 3.4).
-
 ## Build và nạp
 1. Mở thư mục `TrafficLight_BTL` bằng STM32CubeIDE (File → Open Projects from File System).
 2. Kiểm tra `SYS → Debug = Serial Wire` trong file `.ioc`.
