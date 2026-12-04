@@ -3,29 +3,39 @@
 
 #include <stdint.h>
 
-#define FSM_TICK_MS 10U
-#define TRAFFIC_TIME_MIN_SECONDS 1U
-#define TRAFFIC_TIME_MAX_SECONDS 60U
-
+/* Che do hoat dong cua he thong (may trang thai cap cao nhat) */
 typedef enum {
-    TRAFFIC_RED = 0,
-    TRAFFIC_YELLOW,
-    TRAFFIC_GREEN
-} TrafficSignal;
-
-typedef enum {
-    MODE_AUTOMATIC = 0,
+    MODE_CLEARANCE = 0,   /* dang chuyen che do: giai phong nga tu cho an toan */
+    MODE_AUTO,
     MODE_MANUAL,
-    MODE_TUNING,
-    MODE_COUNT
-} OperatingMode;
+    MODE_TUNING
+} Mode_t;
 
-extern uint16_t traffic_red_seconds;
-extern uint16_t traffic_green_seconds;
-extern uint16_t traffic_yellow_seconds;
-extern OperatingMode current_mode;
+extern Mode_t mode;
 
-void Traffic_SetSignals(TrafficSignal route1, TrafficSignal route2);
-void LCD_ShowMenu(const char *line1, const char *line2);
+/* Thoi gian den (don vi: giay). Rang buoc hop le: time_red == time_green + time_amber */
+extern int time_red;
+extern int time_green;
+extern int time_amber;
 
-#endif
+#define TIME_MIN_S      1
+#define TIME_MAX_S      99
+#define DEFAULT_RED_S   5
+#define DEFAULT_GREEN_S 3
+#define DEFAULT_AMBER_S 2
+
+/* Chi so software timer (xem software_timer.h) */
+#define TIMER_SEC       0   /* nhip 1 giay cua fsm_automatic          */
+#define TIMER_BLINK     1   /* nhap nhay den khi chinh thoi gian       */
+#define TIMER_MSG       2   /* thoi gian hien thong bao loi tren LCD   */
+#define TIMER_CLEAR     3   /* thoi gian giai phong khi doi che do     */
+
+/* Chi so nut nhan (xem button.h) */
+#define BTN_MODE        0   /* D7  : doi che do / xac nhan             */
+#define BTN_SELECT      1   /* D8  : chuyen trang thai / chon tham so  */
+#define BTN_INC         2   /* D9  : tang                              */
+#define BTN_DEC         3   /* D10 : giam                              */
+
+void global_init(void);
+
+#endif /* INC_GLOBAL_H_ */
