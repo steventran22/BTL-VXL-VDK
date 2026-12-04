@@ -1,6 +1,14 @@
 #include "global.h"
 
-uint16_t traffic_red_seconds = 2U;
-uint16_t traffic_green_seconds = 10U;
-uint16_t traffic_yellow_seconds = 3U;
-OperatingMode current_mode = MODE_AUTOMATIC;
+Mode_t mode = MODE_CLEARANCE;
+
+int time_red   = DEFAULT_RED_S;
+int time_green = DEFAULT_GREEN_S;
+int time_amber = DEFAULT_AMBER_S;
+
+void global_init(void) {
+    mode       = MODE_CLEARANCE;
+    time_red   = DEFAULT_RED_S;
+    time_green = DEFAULT_GREEN_S;
+    time_amber = DEFAULT_AMBER_S;
+}
