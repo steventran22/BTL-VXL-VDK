@@ -3,6 +3,8 @@
 
 #include <stdint.h>
 
+#define TUNING_BOTH_GREEN 1
+
 typedef enum {
     TUNE_RED = 0,
     TUNE_GREEN,

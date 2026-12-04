@@ -11,8 +11,13 @@ static uint8_t     error_shown;
 
 static void apply_lights(void) {
     static const TrafficColor_t color_of[3] = {TL_RED, TL_GREEN, TL_AMBER};
-    /* Tuyen 1 nhap nhay mau dang chinh, tuyen 2 luon Do => khong bao gio co 2 Xanh */
-    traffic_set_pair(blink_on ? color_of[state] : TL_OFF, TL_RED);
+    TrafficColor_t c = blink_on ? color_of[state] : TL_OFF;
+
+    if (state == TUNE_GREEN && !TUNING_BOTH_GREEN) {
+        traffic_set_pair(c, TL_RED);     /* an toan: chi tuyen 1 nhay Xanh */
+    } else {
+        traffic_set_both(c);             /* ca 2 tuyen cung nhay mau dang chinh */
+    }
 }
 
 void fsm_tuning_init(void) {
