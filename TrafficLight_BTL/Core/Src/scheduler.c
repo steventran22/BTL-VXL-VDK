@@ -1,4 +1,5 @@
 #include "scheduler.h"
+#include "main.h"   /* __get_PRIMASK / __disable_irq (CMSIS) */
 
 static sTask SCH_tasks_G[SCH_MAX_TASKS];
 static uint32_t SCH_count = 0;
@@ -27,6 +28,9 @@ uint32_t SCH_Add_Task(void (*pFunction)(void), uint32_t DELAY, uint32_t PERIOD) 
         return NO_TASK_ID;
     }
 
+    uint32_t primask = __get_PRIMASK();
+    __disable_irq();               /* SCH_Update (ngat) cung doc/ghi mang task */
+
     uint32_t pos = 0;
     uint32_t sum_delay = 0;
 
@@ -52,18 +56,26 @@ uint32_t SCH_Add_Task(void (*pFunction)(void), uint32_t DELAY, uint32_t PERIOD) 
         SCH_tasks_G[pos + 1].Delay -= new_delay;
     }
 
-    return SCH_tasks_G[pos].TaskID;
+    uint32_t id = SCH_tasks_G[pos].TaskID;
+    __set_PRIMASK(primask);
+    return id;
 }
 
 /* Xoa task bat ky theo ID va cong don Delay cho task ke tiep -> O(n) */
 uint8_t SCH_Delete_Task(uint32_t taskID) {
     if (SCH_count == 0 || taskID == NO_TASK_ID) return 0;
 
+    uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+
     uint32_t pos = 0;
     while (pos < SCH_count && SCH_tasks_G[pos].TaskID != taskID) {
         pos++;
     }
-    if (pos == SCH_count) return 0;
+    if (pos == SCH_count) {
+        __set_PRIMASK(primask);
+        return 0;
+    }
 
     if (pos + 1 < SCH_count) {
         SCH_tasks_G[pos + 1].Delay += SCH_tasks_G[pos].Delay;
@@ -74,6 +86,7 @@ uint8_t SCH_Delete_Task(uint32_t taskID) {
     }
 
     SCH_count--;
+    __set_PRIMASK(primask);
     return 1;
 }
 
