@@ -1,91 +1,93 @@
-#include "fsm.h"
-
+#include "fsm_mode.h"
 #include "fsm_automatic.h"
 #include "fsm_manual.h"
 #include "fsm_tuning.h"
-#include "global.h"
+#include "button.h"
 #include "software_timer.h"
+#include "traffic_light.h"
 
-static void start_mode(OperatingMode mode)
-{
-    Timer_ResetAll();
-    current_mode = mode;
+static Mode_t  target_mode = MODE_AUTO;
+static uint8_t clear_phase = 0;      /* 0: dang Vang, 1: ca 2 tuyen Do */
 
-    switch (current_mode) {
-    case MODE_AUTOMATIC:
-        LCD_ShowMenu("MODE: AUTOMATIC", "Route cycle");
-        FSM_Automatic_Init();
-        break;
-    case MODE_MANUAL:
-        LCD_ShowMenu("MODE: MANUAL", "Button: next road");
-        FSM_Manual_Init();
-        break;
-    case MODE_TUNING:
-        FSM_Tuning_Init();
-        break;
-    default:
-        current_mode = MODE_AUTOMATIC;
-        LCD_ShowMenu("MODE: AUTOMATIC", "Route cycle");
-        FSM_Automatic_Init();
-        break;
+static void enter_mode(Mode_t m) {
+    mode = m;
+    switch (m) {
+        case MODE_AUTO:   fsm_automatic_init(); break;
+        case MODE_MANUAL: fsm_manual_init();    break;
+        case MODE_TUNING: fsm_tuning_init();    break;
+        default: break;
+    }
+    button_clear_all();
+}
+
+/* Giai phong nga tu: Xanh -> Vang (giu Vang dang co), sau do ca 2 tuyen Do */
+static void begin_clearance(Mode_t next) {
+    uint8_t need_amber = 0;
+    mode = MODE_CLEARANCE;
+    target_mode = next;
+
+    for (int line = 1; line <= 2; line++) {
+        TrafficColor_t c = traffic_get(line);
+        if (c == TL_GREEN) { traffic_set(line, TL_AMBER); need_amber = 1; }
+        else if (c == TL_AMBER) { need_amber = 1; }
+    }
+
+    if (need_amber) {
+        clear_phase = 0;
+        setTimer(TIMER_CLEAR, CLEAR_AMBER_MS);
+    } else {
+        traffic_set_pair(TL_RED, TL_RED);
+        clear_phase = 1;
+        setTimer(TIMER_CLEAR, CLEAR_RED_MS);
     }
 }
 
-void FSM_Init(void)
-{
-    Traffic_SetSignals(TRAFFIC_RED, TRAFFIC_RED);
-    start_mode(MODE_AUTOMATIC);
+void fsm_mode_init(void) {
+    begin_clearance(MODE_AUTO);
 }
 
-void FSM_Tick(void)
-{
-    timerRun();
-    switch (current_mode) {
-    case MODE_AUTOMATIC:
-        FSM_Automatic_Tick();
-        break;
-    case MODE_MANUAL:
-        FSM_Manual_Tick();
-        break;
-    case MODE_TUNING:
-        FSM_Tuning_Tick();
-        break;
-    default:
-        start_mode(MODE_AUTOMATIC);
-        break;
+void fsm_mode_request(Mode_t next_mode) {
+    if (mode == MODE_CLEARANCE) return;       /* dang chuyen, bo qua yeu cau them */
+    begin_clearance(next_mode);
+}
+
+void fsm_mode_run(void) {
+    switch (mode) {
+        case MODE_CLEARANCE:
+            if (timer_flag[TIMER_CLEAR] == 1) {
+                if (clear_phase == 0) {
+                    traffic_set_pair(TL_RED, TL_RED);
+                    clear_phase = 1;
+                    setTimer(TIMER_CLEAR, CLEAR_RED_MS);
+                } else {
+                    enter_mode(target_mode);
+                }
+            }
+            break;
+
+        case MODE_AUTO:
+            if (button_is_pressed(BTN_MODE)) fsm_mode_request(MODE_MANUAL);
+            else                             fsm_automatic_run();
+            break;
+
+        case MODE_MANUAL:
+            if (button_is_pressed(BTN_MODE)) fsm_mode_request(MODE_TUNING);
+            else                             fsm_manual_run();
+            break;
+
+        case MODE_TUNING:
+            if (button_is_long_pressed(BTN_MODE)) {            /* giu MODE >= 1 s: huy, bo gia tri nhap */
+                fsm_mode_request(MODE_AUTO);
+            } else if (button_is_pressed(BTN_MODE)) {          /* nhan MODE: xac nhan */
+                if (fsm_tuning_confirm()) fsm_mode_request(MODE_AUTO);
+            } else {
+                fsm_tuning_run();
+            }
+            break;
+
+        default:
+            fsm_mode_request(MODE_AUTO);
+            break;
     }
-}
-
-void FSM_NextMode(void)
-{
-    OperatingMode next = (OperatingMode)((current_mode + 1) % MODE_COUNT);
-
-    Traffic_SetSignals(TRAFFIC_RED, TRAFFIC_RED);
-    start_mode(next);
-}
-
-void FSM_ManualNextRoute(void)
-{
-    if (current_mode == MODE_MANUAL) {
-        FSM_Manual_NextRoute();
-    }
-}
-
-void FSM_TuningSelectNext(void)
-{
-    if (current_mode == MODE_TUNING) {
-        FSM_Tuning_SelectNext();
-    }
-}
-
-void FSM_TuningAdjust(int8_t delta)
-{
-    if (current_mode == MODE_TUNING && (delta == -1 || delta == 1)) {
-        FSM_Tuning_Adjust(delta);
-    }
-}
-
-OperatingMode FSM_GetMode(void)
-{
-    return current_mode;
+    button_clear_all();     /* bo cac su kien nut khong duoc che do hien tai dung */
 }

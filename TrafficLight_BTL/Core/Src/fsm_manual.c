@@ -1,36 +1,38 @@
 #include "fsm_manual.h"
-
 #include "global.h"
-#include "software_timer.h"
+#include "button.h"
+#include "traffic_light.h"
 
-static uint8_t selected_route;
-static uint8_t transition_pending;
+static ManualState_t state;
 
-void FSM_Manual_Init(void)
-{
-    selected_route = 0U;
-    transition_pending = 1U;
-    Traffic_SetSignals(TRAFFIC_RED, TRAFFIC_RED);
-    setTimer(0, (int)traffic_red_seconds * 1000);
-}
-
-void FSM_Manual_Tick(void)
-{
-    if (transition_pending != 0U && timer_flag[0] != 0) {
-        transition_pending = 0U;
-        if (selected_route == 0U) {
-            Traffic_SetSignals(TRAFFIC_GREEN, TRAFFIC_RED);
-        } else {
-            Traffic_SetSignals(TRAFFIC_RED, TRAFFIC_GREEN);
-        }
-        setTimer(0, 0);
+static void enter_state(ManualState_t s) {
+    state = s;
+    switch (state) {
+        case MAN_ALL_RED: traffic_set_pair(TL_RED,   TL_RED);   break;
+        case MAN_R1_G2:   traffic_set_pair(TL_RED,   TL_GREEN); break;
+        case MAN_R1_A2:   traffic_set_pair(TL_RED,   TL_AMBER); break;
+        case MAN_G1_R2:   traffic_set_pair(TL_GREEN, TL_RED);   break;
+        case MAN_A1_R2:   traffic_set_pair(TL_AMBER, TL_RED);   break;
+        default: break;
     }
 }
 
-void FSM_Manual_NextRoute(void)
-{
-    selected_route ^= 1U;
-    transition_pending = 1U;
-    Traffic_SetSignals(TRAFFIC_RED, TRAFFIC_RED);
-    setTimer(0, (int)traffic_red_seconds * 1000);
+void fsm_manual_init(void) {
+    enter_state(MAN_ALL_RED);
 }
+
+/* Chi cho phep di theo thu tu an toan Xanh -> Vang -> Do cua tung tuyen */
+void fsm_manual_run(void) {
+    if (!button_is_pressed(BTN_SELECT)) return;
+
+    switch (state) {
+        case MAN_ALL_RED: enter_state(MAN_R1_G2); break;
+        case MAN_R1_G2:   enter_state(MAN_R1_A2); break;
+        case MAN_R1_A2:   enter_state(MAN_G1_R2); break;
+        case MAN_G1_R2:   enter_state(MAN_A1_R2); break;
+        case MAN_A1_R2:   enter_state(MAN_R1_G2); break;
+        default:          enter_state(MAN_ALL_RED); break;
+    }
+}
+
+ManualState_t fsm_manual_get_state(void) { return state; }

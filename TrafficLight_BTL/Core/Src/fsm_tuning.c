@@ -1,63 +1,70 @@
 #include "fsm_tuning.h"
-
-#include <stdio.h>
-
 #include "global.h"
+#include "button.h"
 #include "software_timer.h"
+#include "traffic_light.h"
 
-static uint8_t selected_value;
+static TuneState_t state;
+static int         draft[3];          /* ban nhap: Do, Xanh, Vang (giay) */
+static uint8_t     blink_on;
+static uint8_t     error_shown;
 
-static uint16_t *selected_time(void)
-{
-    switch (selected_value) {
-    case 0U:
-        return &traffic_green_seconds;
-    case 1U:
-        return &traffic_yellow_seconds;
-    default:
-        return &traffic_red_seconds;
+static void apply_lights(void) {
+    static const TrafficColor_t color_of[3] = {TL_RED, TL_GREEN, TL_AMBER};
+    /* Tuyen 1 nhap nhay mau dang chinh, tuyen 2 luon Do => khong bao gio co 2 Xanh */
+    traffic_set_pair(blink_on ? color_of[state] : TL_OFF, TL_RED);
+}
+
+void fsm_tuning_init(void) {
+    draft[TUNE_RED]   = time_red;
+    draft[TUNE_GREEN] = time_green;
+    draft[TUNE_AMBER] = time_amber;
+    state       = TUNE_RED;
+    blink_on    = 1;
+    error_shown = 0;
+    setTimer(TIMER_BLINK, 500);
+    apply_lights();
+}
+
+void fsm_tuning_run(void) {
+    if (timer_flag[TIMER_BLINK] == 1) {
+        setTimer(TIMER_BLINK, 500);
+        blink_on ^= 1;
+        apply_lights();
+    }
+
+    if (error_shown && timer_flag[TIMER_MSG] == 1) {
+        error_shown = 0;
+    }
+
+    if (button_is_pressed(BTN_SELECT)) {
+        state = (TuneState_t)((state + 1) % 3);
+        blink_on = 1;
+        setTimer(TIMER_BLINK, 500);
+        apply_lights();
+    }
+
+    if (button_is_pressed(BTN_INC) || button_is_repeat(BTN_INC)) {
+        if (draft[state] < TIME_MAX_S) draft[state]++;       /* gioi han 1..99 */
+    }
+    if (button_is_pressed(BTN_DEC) || button_is_repeat(BTN_DEC)) {
+        if (draft[state] > TIME_MIN_S) draft[state]--;
     }
 }
 
-static void show_tuning_menu(void)
-{
-    char first_line[17];
-    char second_line[17];
-    const char *name = selected_value == 0U ? "GREEN" :
-                       selected_value == 1U ? "YELLOW" : "RED";
-
-    (void)snprintf(first_line, sizeof(first_line), "TUNE %s", name);
-    (void)snprintf(second_line, sizeof(second_line), "TIME: %u sec",
-                   (unsigned int)*selected_time());
-    LCD_ShowMenu(first_line, second_line);
-}
-
-void FSM_Tuning_Init(void)
-{
-    selected_value = 0U;
-    Traffic_SetSignals(TRAFFIC_RED, TRAFFIC_RED);
-    setTimer(0, 0);
-    show_tuning_menu();
-}
-
-void FSM_Tuning_Tick(void)
-{
-}
-
-void FSM_Tuning_SelectNext(void)
-{
-    selected_value = (uint8_t)((selected_value + 1U) % 3U);
-    show_tuning_menu();
-}
-
-void FSM_Tuning_Adjust(int8_t delta)
-{
-    uint16_t *value = selected_time();
-
-    if (delta > 0 && *value < TRAFFIC_TIME_MAX_SECONDS) {
-        ++*value;
-    } else if (delta < 0 && *value > TRAFFIC_TIME_MIN_SECONDS) {
-        --*value;
+/* Rang buoc: thoi gian Do cua mot tuyen phai bang Xanh + Vang cua tuyen kia */
+uint8_t fsm_tuning_confirm(void) {
+    if (draft[TUNE_RED] == draft[TUNE_GREEN] + draft[TUNE_AMBER]) {
+        time_red   = draft[TUNE_RED];
+        time_green = draft[TUNE_GREEN];
+        time_amber = draft[TUNE_AMBER];
+        return 1;
     }
-    show_tuning_menu();
+    error_shown = 1;
+    setTimer(TIMER_MSG, 2000);
+    return 0;
 }
+
+TuneState_t fsm_tuning_get_state(void)         { return state; }
+int         fsm_tuning_get_value(TuneState_t w){ return draft[w]; }
+uint8_t     fsm_tuning_has_error(void)         { return error_shown; }
